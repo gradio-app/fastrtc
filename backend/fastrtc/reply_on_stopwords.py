@@ -114,7 +114,7 @@ class ReplyOnStopWords(ReplyOnPause):
             True if a stop word is found, False otherwise.
         """
         for stop_word in self.stop_words:
-            stop_word = stop_word.lower().strip().split(" ")
+            stop_word = stop_word.lower().strip().rstrip(".,!?").split()
             if bool(
                 re.search(
                     r"\b" + r"\s+".join(map(re.escape, stop_word)) + r"[.,!?]*\b",
