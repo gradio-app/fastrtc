@@ -41,5 +41,11 @@ async def test_audio_startup_runs_without_data_channel():
         callback.process_input_task,
     ):
         task.cancel()
+    await asyncio.gather(
+        callback.start_up_task,
+        callback.decode_task,
+        callback.process_input_task,
+        return_exceptions=True,
+    )
 
     assert callback.event_handler.started
