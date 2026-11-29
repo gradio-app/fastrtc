@@ -9,10 +9,10 @@ from fastrtc.utils import Context
 class StartupTrackingHandler(AsyncStreamHandler):
     def __init__(self):
         super().__init__()
-        self.started = asyncio.Event()
+        self.started = False
 
     async def start_up(self):
-        self.started.set()
+        self.started = True
 
     async def receive(self, frame):
         pass
@@ -32,7 +32,7 @@ async def test_audio_startup_runs_without_data_channel():
     )
 
     await callback.start()
-    await asyncio.wait_for(callback.event_handler.started.wait(), timeout=1)
+    await asyncio.sleep(0)
 
     callback.stop()
     for task in (
@@ -42,4 +42,4 @@ async def test_audio_startup_runs_without_data_channel():
     ):
         task.cancel()
 
-    assert callback.event_handler.started.is_set()
+    assert callback.event_handler.started
