@@ -793,7 +793,11 @@ class AudioCallback(AudioStreamTrack):
     async def start(self):
         if not self.has_started:
             loop = asyncio.get_running_loop()
-            await self.wait_for_channel()
+            # The data channel is optional for audio streams. Startup hooks often
+            # open upstream resources (for example, a Gemini live session) and
+            # must run even when the peer only negotiated media tracks.
+            if self.channel is not None:
+                await self.wait_for_channel()
             if isinstance(self.event_handler, AsyncHandler):
                 callable = self.event_handler.emit
                 start_up = self.event_handler.start_up()
