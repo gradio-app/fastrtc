@@ -223,13 +223,17 @@ class WebRTC(Component, WebRTCConnectionMixin):
             icon if not icon else cast(dict, self.serve_static_file(icon)).get("url")
         )
 
-    def preprocess(self, payload: WebRTCModel) -> WebRTCData | str:
+    def preprocess(self, payload: WebRTCModel | None) -> WebRTCData | str | None:
         """
         Parameters:
             payload: An instance of VideoData containing the video and subtitle files.
         Returns:
             Passes the uploaded video as a `str` filepath or URL whose extension can be modified by `format`.
         """
+        # Gradio 6 calls preprocess with None when the component has no value yet,
+        # e.g. for an event that fires before the stream has started.
+        if payload is None:
+            return None
         if self.variant == "textbox":
             return payload.root
         else:

@@ -29,7 +29,7 @@ keywords = [
   "gradio-custom-component",
 ]
 dependencies = [
-  "gradio>=4.0,<6.0",
+  "gradio>=6.0,<7.0",
   "aiortc",
   "aioice>=0.10.1",
   "audioop-lts;python_version>='3.13'",

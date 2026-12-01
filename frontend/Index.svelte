@@ -1,61 +1,79 @@
-<svelte:options accessors={true} />
-
 <script lang="ts">
   import { Block, UploadText } from "@gradio/atoms";
+  import { Gradio } from "@gradio/utils";
   import Video from "./shared/InteractiveVideo.svelte";
   import { StatusTracker } from "@gradio/statustracker";
-  import type { LoadingStatus } from "@gradio/statustracker";
   import StaticVideo from "./shared/StaticVideo.svelte";
   import StaticAudio from "./shared/StaticAudio.svelte";
   import InteractiveAudio from "./shared/InteractiveAudio.svelte";
   import type { WebRTCValue } from "./shared/utils";
-  export let elem_id = "";
-  export let elem_classes: string[] = [];
-  export let visible = true;
-  export let button_labels: { start: string; stop: string; waiting: string };
 
-  export let label: string;
-  export let root: string;
-  export let show_label: boolean;
-  export let loading_status: LoadingStatus;
-  export let height: number | undefined;
-  export let width: number | undefined;
-  export let server: {
-    offer: (body: any) => Promise<any>;
-    turn: () => Promise<any>;
-    trigger_response: (body: any) => Promise<any>;
-    quit_output_stream: (body: any) => Promise<any>;
-  };
+  interface WebRTCProps {
+    value: WebRTCValue | string;
+    button_labels: { start: string; stop: string; waiting: string };
+    height: number | undefined;
+    width: number | undefined;
+    rtc_configuration: Object;
+    time_limit: number | null;
+    modality: "video" | "audio" | "audio-video";
+    mode: "send-receive" | "receive" | "send";
+    rtp_params: RTCRtpParameters;
+    track_constraints: MediaTrackConstraints;
+    icon: string | undefined;
+    icon_button_color: string;
+    pulse_color: string;
+    icon_radius: number;
+    variant: "textbox" | "wave";
+    connection_state: "open" | "closed" | "unset";
+    full_screen: boolean | null;
+  }
 
-  export let container = false;
-  export let scale: number | null = null;
-  export let min_width: number | undefined = undefined;
-  export let gradio;
-  export let rtc_configuration: Object;
-  export let time_limit: number | null = null;
-  export let modality: "video" | "audio" | "audio-video" = "video";
-  export let mode: "send-receive" | "receive" | "send" = "send-receive";
-  export let rtp_params: RTCRtpParameters = {} as RTCRtpParameters;
-  export let track_constraints: MediaTrackConstraints = {};
-  export let icon: string | undefined = undefined;
-  export let icon_button_color: string = "var(--color-accent)";
-  export let pulse_color: string = "var(--color-accent)";
-  export let icon_radius: number = 50;
-  export let variant: "textbox" | "wave" = "wave";
-  export let connection_state: "open" | "closed" | "unset" = "unset";
-  export let full_screen: boolean | null = false;
+  interface WebRTCEvents {
+    tick: never;
+    state_change: never;
+    submit: any;
+    error: string;
+    warning: string;
+    clear_status: any;
+    clear: never;
+    play: never;
+    pause: never;
+    upload: never;
+    stop: never;
+    end: never;
+    start_recording: never;
+    stop_recording: never;
+  }
 
-  export let value: WebRTCValue | string =
-    variant === "textbox" ||
-    ((mode === "send-receive" || mode == "send") && modality === "audio")
-      ? {
-          textbox: "",
-          webrtc_id: "__webrtc_value__",
-        }
-      : "__webrtc_value__";
+  let props = $props();
+  const gradio = new Gradio<WebRTCEvents, WebRTCProps>(props, {
+    modality: "video",
+    mode: "send-receive",
+    rtp_params: {} as RTCRtpParameters,
+    track_constraints: {},
+    icon_button_color: "var(--color-accent)",
+    pulse_color: "var(--color-accent)",
+    icon_radius: 50,
+    variant: "wave",
+    connection_state: "unset",
+    full_screen: false,
+    time_limit: null,
+  });
+
+  // The server sends no value until the stream starts, so start from the same
+  // placeholder the component used before Gradio 6.
+  if (gradio.props.value === null || gradio.props.value === undefined) {
+    gradio.props.value =
+      gradio.props.variant === "textbox" ||
+      ((gradio.props.mode === "send-receive" || gradio.props.mode == "send") &&
+        gradio.props.modality === "audio")
+        ? { textbox: "", webrtc_id: "__webrtc_value__" }
+        : "__webrtc_value__";
+  }
+
+  const server = $derived(gradio.shared.server as any);
 
   const on_change_cb = (msg: "change" | "tick" | any) => {
-    console.log("on_change_cb in index.svelte", msg);
     if (
       msg?.type === "info" ||
       msg?.type === "warning" ||
@@ -72,7 +90,6 @@
     } else if (msg?.type === "send_input") {
       gradio.dispatch("tick");
     } else if (msg?.type === "submit") {
-      console.log("submit in index.svelte", msg.data);
       gradio.dispatch("submit", msg.data);
     } else if (msg?.type === "connection_timeout") {
       gradio.dispatch(
@@ -80,15 +97,14 @@
         "Taking a while to connect. Are you on a VPN?",
       );
     } else if (msg?.type === "update_connection") {
-      console.log("update_connection in index.svelte", msg.data);
-      connection_state = msg.data;
+      gradio.props.connection_state = msg.data;
     }
     if (msg.type === "state_change") {
       gradio.dispatch(msg === "change" ? "state_change" : "tick");
     }
   };
 
-  const reject_cb = (msg: object) => {
+  const reject_cb = (msg: any) => {
     if (
       msg.status === "failed" &&
       msg.meta?.error === "concurrency_limit_reached"
@@ -106,80 +122,79 @@
       gradio.dispatch("error", "Unexpected server error");
     }
   };
-
-  let dragging = false;
 </script>
 
 <Block
-  {visible}
+  visible={gradio.shared.visible}
   variant={"solid"}
-  border_mode={dragging ? "focus" : "base"}
+  border_mode={"base"}
   padding={false}
-  {elem_id}
-  {elem_classes}
-  {height}
-  {width}
-  container={full_screen ? false : true}
-  {scale}
-  {min_width}
+  elem_id={gradio.shared.elem_id}
+  elem_classes={gradio.shared.elem_classes}
+  height={gradio.props.height}
+  width={gradio.props.width}
+  container={gradio.props.full_screen ? false : true}
+  scale={gradio.shared.scale}
+  min_width={gradio.shared.min_width}
   allow_overflow={false}
 >
   <StatusTracker
-    autoscroll={gradio.autoscroll}
+    autoscroll={gradio.shared.autoscroll}
     i18n={gradio.i18n}
-    {...loading_status}
-    on:clear_status={() => gradio.dispatch("clear_status", loading_status)}
+    {...gradio.shared.loading_status}
+    on_clear_status={() =>
+      gradio.dispatch("clear_status", gradio.shared.loading_status)}
   />
 
-  {#if mode == "receive" && modality === "video"}
+  {#if gradio.props.mode == "receive" && gradio.props.modality === "video"}
     <StaticVideo
-      bind:value
+      bind:value={gradio.props.value}
       {on_change_cb}
-      {label}
-      {show_label}
+      label={gradio.shared.label}
+      show_label={gradio.shared.show_label}
       {server}
-      {rtc_configuration}
+      rtc_configuration={gradio.props.rtc_configuration}
       on:tick={() => gradio.dispatch("tick")}
       on:error={({ detail }) => gradio.dispatch("error", detail)}
     />
-  {:else if mode == "receive" && modality === "audio"}
+  {:else if gradio.props.mode == "receive" && gradio.props.modality === "audio"}
     <StaticAudio
-      bind:value
+      bind:value={gradio.props.value}
       {on_change_cb}
-      {label}
-      {show_label}
+      label={gradio.shared.label}
+      show_label={gradio.shared.show_label}
       {server}
-      {rtc_configuration}
-      {icon}
-      {icon_button_color}
-      {pulse_color}
-      {icon_radius}
+      rtc_configuration={gradio.props.rtc_configuration}
+      icon={gradio.props.icon}
+      icon_button_color={gradio.props.icon_button_color}
+      pulse_color={gradio.props.pulse_color}
+      icon_radius={gradio.props.icon_radius}
       i18n={gradio.i18n}
       on:tick={() => gradio.dispatch("tick")}
       on:error={({ detail }) => gradio.dispatch("error", detail)}
     />
-  {:else if (mode === "send-receive" || mode == "send") && (modality === "video" || modality == "audio-video")}
+  {:else if (gradio.props.mode === "send-receive" || gradio.props.mode == "send") && (gradio.props.modality === "video" || gradio.props.modality == "audio-video")}
     <Video
-      bind:value
-      {label}
-      {show_label}
+      bind:value={gradio.props.value}
+      label={gradio.shared.label}
+      show_label={gradio.shared.show_label}
       active_source={"webcam"}
-      include_audio={modality === "audio-video"}
+      include_audio={gradio.props.modality === "audio-video"}
       {server}
-      {rtc_configuration}
-      {time_limit}
-      {mode}
-      {track_constraints}
-      {rtp_params}
+      rtc_configuration={gradio.props.rtc_configuration}
+      time_limit={gradio.props.time_limit}
+      mode={gradio.props.mode}
+      track_constraints={gradio.props.track_constraints}
+      rtp_params={gradio.props.rtp_params}
       {on_change_cb}
       {reject_cb}
-      {icon}
-      {icon_button_color}
-      {pulse_color}
-      {icon_radius}
-      {button_labels}
-      {connection_state}
-      {full_screen}
+      icon={gradio.props.icon}
+      icon_button_color={gradio.props.icon_button_color}
+      pulse_color={gradio.props.pulse_color}
+      icon_radius={gradio.props.icon_radius}
+      button_labels={gradio.props.button_labels}
+      connection_state={gradio.props.connection_state}
+      full_screen={gradio.props.full_screen}
       on:clear={() => gradio.dispatch("clear")}
       on:play={() => gradio.dispatch("play")}
       on:pause={() => gradio.dispatch("pause")}
@@ -191,32 +206,32 @@
       on:tick={() => gradio.dispatch("tick")}
       on:error={({ detail }) => gradio.dispatch("error", detail)}
       i18n={gradio.i18n}
-      stream_handler={(...args) => gradio.client.stream(...args)}
+      stream_handler={(...args) => gradio.shared.client.stream(...args)}
     >
       <UploadText i18n={gradio.i18n} type="video" />
     </Video>
-  {:else if (mode === "send-receive" || mode === "send") && modality === "audio"}
+  {:else if (gradio.props.mode === "send-receive" || gradio.props.mode === "send") && gradio.props.modality === "audio"}
     <InteractiveAudio
-      bind:value
+      bind:value={gradio.props.value}
       {on_change_cb}
-      {label}
-      {show_label}
+      label={gradio.shared.label}
+      show_label={gradio.shared.show_label}
       {server}
-      {rtc_configuration}
-      {time_limit}
-      {track_constraints}
-      {mode}
-      {rtp_params}
+      rtc_configuration={gradio.props.rtc_configuration}
+      time_limit={gradio.props.time_limit}
+      track_constraints={gradio.props.track_constraints}
+      mode={gradio.props.mode}
+      rtp_params={gradio.props.rtp_params}
       i18n={gradio.i18n}
-      {icon}
+      icon={gradio.props.icon}
       {reject_cb}
-      {icon_button_color}
-      {icon_radius}
-      {pulse_color}
-      {button_labels}
-      {variant}
-      {connection_state}
-      {full_screen}
+      icon_button_color={gradio.props.icon_button_color}
+      icon_radius={gradio.props.icon_radius}
+      pulse_color={gradio.props.pulse_color}
+      button_labels={gradio.props.button_labels}
+      variant={gradio.props.variant}
+      connection_state={gradio.props.connection_state}
+      full_screen={gradio.props.full_screen}
       on:start_recording={() => gradio.dispatch("start_recording")}
       on:stop_recording={() => gradio.dispatch("stop_recording")}
       on:tick={() => gradio.dispatch("tick")}
