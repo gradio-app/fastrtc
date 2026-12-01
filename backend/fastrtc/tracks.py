@@ -66,6 +66,20 @@ VideoEventGenerator = Generator[VideoEmitType, None, None]
 VideoEventHandler = Callable[[npt.ArrayLike], VideoEmitType | VideoEventGenerator]
 
 
+def _args_with_value_placeholder(args: list[Any]) -> list[Any]:
+    """Return the handler args with the WebRTC component's value as the first item.
+
+    Handlers read their inputs from `latest_args[1:]` (or swap the frame in at index 0), so
+    the first item is always the component's own value. A `WebRTCData` value is passed
+    through, but a plain webrtc id is not, and `Stream.set_input(webrtc_id, *args)` only
+    passes the extra inputs, so in those cases a placeholder takes its place.
+    """
+    args = list(args)
+    if args and isinstance(args[0], WebRTCData):
+        return args
+    return ["__webrtc_value__"] + args
+
+
 @dataclass
 class VideoStreamHandler:
     callable: VideoEventHandler
@@ -115,7 +129,7 @@ class VideoCallback(VideoStreamTrack):
         self.channel_set.set()
 
     def set_args(self, args: list[Any]):
-        self.latest_args = list(args)
+        self.latest_args = _args_with_value_placeholder(args)
 
     def add_frame_to_payload(
         self, args: list[Any], frame: np.ndarray | None
@@ -403,10 +417,7 @@ class StreamHandlerBase(ABC):
             raise TypeError("args must be a list")
         if not args:
             raise ValueError("args cannot be empty")
-        if isinstance(args[0], WebRTCData):
-            self.latest_args = list(args)
-        else:
-            self.latest_args = ["__webrtc_value__"] + list(args)
+        self.latest_args = _args_with_value_placeholder(args)
         logger.debug("set args", self.latest_args)
         self.args_set.set()
 
@@ -910,7 +921,7 @@ class ServerToClientVideo(VideoStreamTrack):
         self.channel = channel
 
     def set_args(self, args: list[Any]):
-        self.latest_args = list(args)
+        self.latest_args = _args_with_value_placeholder(args)
         self.args_set.set()
 
     async def next_timestamp(self) -> tuple[int, fractions.Fraction]:
@@ -1005,7 +1016,7 @@ class ServerToClientAudio(AudioStreamTrack):
         self.channel = channel
 
     def set_args(self, args: list[Any]):
-        self.latest_args = list(args)
+        self.latest_args = _args_with_value_placeholder(args)
         self.args_set.set()
 
     def next(self) -> tuple[int, np.ndarray] | None:
