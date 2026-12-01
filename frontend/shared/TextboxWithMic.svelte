@@ -54,7 +54,7 @@
       info={undefined}
       submit_btn={!pending}
       disabled={pending}
-      on:submit={async () => {
+      onsubmit={async () => {
         if (stream_state === "closed") {
           await start_stream();
           // @ts-ignore
