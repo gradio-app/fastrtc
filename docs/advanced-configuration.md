@@ -77,13 +77,13 @@ Stream(
 
 ## Stream Handler Input Audio
 
-You can configure the sampling rate of the audio passed to the `ReplyOnPause` or `StreamHandler` instance with the `input_sampling_rate` parameter. The current default is `48000`
+You can configure the sampling rate of the audio passed to the `ReplyOnPause` or `StreamHandler` instance with the `input_sample_rate` parameter. The current default is `48000`
 
 ```python
 from fastrtc import ReplyOnPause, Stream
 
 stream = Stream(
-    handler=ReplyOnPause(..., input_sampling_rate=24000),
+    handler=ReplyOnPause(..., input_sample_rate=24000),
     modality="audio",
     mode="send-receive"
 )
