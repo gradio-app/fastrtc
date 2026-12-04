@@ -53,7 +53,7 @@ def response(
     for i, chunk in enumerate(
         tts_client.text_to_speech.convert_as_stream(
             text=response_text,  # type: ignore
-            voice_id="JBFqnCBsd6RMkjVDRZzb",
+            voice_id="6WwXjDDEMyNmFG95zycZ",
             model_id="eleven_multilingual_v2",
             output_format="pcm_24000",
         )
