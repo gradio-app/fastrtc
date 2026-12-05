@@ -278,16 +278,26 @@ class ReplyOnPause(StreamHandler):
         """
         Receives an audio frame from the stream.
 
-        Processes the audio frame using `process_audio`. If a pause is detected,
-        it sets the `event`. If interruption is enabled and a reply is ongoing,
-        it closes the current generator and clears the processing queue.
+        Processes the audio frame using `process_audio`. If interruption is
+        enabled and the user starts talking while a reply is ongoing, the reply
+        stops right away: the generator is closed and the processing queue is
+        cleared, and the user's speech keeps being collected. When a pause is
+        detected, it sets the `event`.
 
         Args:
             frame: A tuple containing the sample rate and the audio frame data.
         """
         if self.state.responding and not self.can_interrupt:
             return
+        was_talking = self.state.started_talking
         self.process_audio(frame, self.state)
+        if (
+            self.can_interrupt
+            and self.state.responding
+            and self.state.started_talking
+            and not was_talking
+        ):
+            self._stop_reply()
         if self.state.pause_detected:
             self.event.set()
             if self.can_interrupt and self.state.responding:
@@ -296,29 +306,46 @@ class ReplyOnPause(StreamHandler):
             if self.can_interrupt:
                 self.clear_queue()
 
-    def _close_generator(self):
+    def _stop_reply(self):
         """
-        Safely closes the active reply generator (`self.generator`).
+        Stops the ongoing reply because the user started talking over it.
+
+        Closes the generator and clears the processing queue, so the audio
+        already produced is not played, and clears the event so that no new
+        reply starts before the user stops. The user's speech collected so far
+        stays in the state and is passed to the next reply.
+        """
+        self._close_generator()
+        self.generator = None
+        self.event.clear()
+        self.state.responding = False
+        self.clear_queue()
+
+    def _close_generator(self, generator=None):
+        """
+        Safely closes a reply generator, by default the active one (`self.generator`).
 
         Handles both synchronous and asynchronous generators, ensuring proper
         resource cleanup (e.g., calling `aclose()` or `close()`).
         Logs any errors during closure.
         """
-        if self.generator is None:
+        if generator is None:
+            generator = self.generator
+        if generator is None:
             return
 
         try:
             if self.is_async:
                 # For async generators, we need to call aclose()
-                if hasattr(self.generator, "aclose"):
+                if hasattr(generator, "aclose"):
                     asyncio.run_coroutine_threadsafe(
-                        cast(AsyncGenerator[EmitType, None], self.generator).aclose(),
+                        cast(AsyncGenerator[EmitType, None], generator).aclose(),
                         self.loop,
                     ).result(timeout=1.0)  # Add timeout to prevent blocking
             else:
                 # For sync generators, we can just exhaust it or close it
-                if hasattr(self.generator, "close"):
-                    cast(Generator[EmitType, None, None], self.generator).close()
+                if hasattr(generator, "close"):
+                    cast(Generator[EmitType, None, None], generator).close()
         except Exception as e:
             logger.debug(f"Error closing generator: {e}")
 
@@ -390,14 +417,22 @@ class ReplyOnPause(StreamHandler):
                 self.generator = self.fn(*self.latest_args)  # type: ignore
                 logger.debug("Latest args: %s", self.latest_args)
                 self.state = self.state.new()
+            generator = self.generator
+            if generator is None:
+                return None  # receive() stopped the reply since the check above
             self.state.responding = True
             try:
                 if self.is_async:
                     output = asyncio.run_coroutine_threadsafe(
-                        self.async_iterate(self.generator), self.loop
+                        self.async_iterate(generator), self.loop
                     ).result()
                 else:
-                    output = next(self.generator)  # type: ignore
+                    output = next(generator)  # type: ignore
+                if self.generator is not generator:
+                    # The user started talking while this chunk was being produced
+                    # (receive() could not close a running generator): drop the chunk.
+                    self._close_generator(generator)
+                    return None
                 audio, additional_outputs = split_output(output)
                 if audio is not None:
                     self.send_message_sync(create_message("log", "response_starting"))
@@ -407,6 +442,8 @@ class ReplyOnPause(StreamHandler):
                         self.latest_args = [None] + list(additional_outputs.args)
                 return output
             except (StopIteration, StopAsyncIteration):
+                if self.generator is not generator:
+                    return None  # interrupted; the state now holds the user's new turn
                 if not self.state.responded_audio:
                     self.send_message_sync(create_message("log", "response_starting"))
                 self.reset()
