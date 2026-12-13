@@ -401,6 +401,13 @@ class WebRTCConnectionMixin:
             elif self.modality in ["audio", "audio-video"] and track.kind == "audio":
                 eh = cast(StreamHandlerImpl, handler)
                 eh._loop = asyncio.get_running_loop()
+                # The offer may contain no data channel (or its datachannel event
+                # may arrive after the media track). In either case, waiting for
+                # channel_set in AudioCallback.start() prevents start_up() from
+                # ever running. Startup handlers may establish their own upstream
+                # connection and do not require a client data channel.
+                if self.mode == "send" or not pc.sctp:
+                    eh.channel_set.set()
                 cb = AudioCallback(
                     relay.subscribe(track),
                     event_handler=eh,
