@@ -839,7 +839,7 @@ class AudioCallback(AudioStreamTrack):
             if self.readyState != "live":
                 raise MediaStreamError
 
-            if not self.event_handler.channel_set.is_set():
+            if self.channel is not None and not self.event_handler.channel_set.is_set():
                 await self.event_handler.channel_set.wait()
             if current_channel.get() != self.event_handler.channel:
                 current_channel.set(self.event_handler.channel)

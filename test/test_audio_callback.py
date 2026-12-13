@@ -7,34 +7,34 @@ from fastrtc.utils import Context
 
 
 class StartupTrackingHandler(AsyncStreamHandler):
-    def __init__(self):
-        super().__init__()
-        self.started = False
-
-    async def start_up(self):
-        self.started = True
-
     async def receive(self, frame):
         pass
 
     async def emit(self):
         return None
 
+    async def start_up(self):
+        pass
+
     def copy(self):
-        return StartupTrackingHandler()
+        return self
 
 
 @pytest.mark.asyncio
 async def test_audio_startup_runs_without_data_channel():
-    handler = StartupTrackingHandler()
     callback = AudioCallback(
-        AudioStreamTrack(), event_handler=handler, context=Context(webrtc_id="test")
+        AudioStreamTrack(),
+        event_handler=StartupTrackingHandler(),
+        context=Context(webrtc_id="test"),
     )
 
     await callback.start()
-    await asyncio.sleep(0)
 
-    callback.stop()
+    assert callback.has_started
+    assert callback.channel is None
+    assert callback.start_up_task.get_coro().__name__ == "start_up"
+
+    callback.thread_quit.set()
     for task in (
         callback.start_up_task,
         callback.decode_task,
@@ -47,5 +47,3 @@ async def test_audio_startup_runs_without_data_channel():
         callback.process_input_task,
         return_exceptions=True,
     )
-
-    assert callback.event_handler.started
