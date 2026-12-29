@@ -98,6 +98,23 @@ document.querySelectorAll('.tag-button').forEach(button => {
 
     [:octicons-code-16: Repository](https://github.com/mahimairaja/fastrtc-whisper-cpp)
 
+-   :speaking_head:{ .lg .middle }:eyes:{ .lg .middle } SenseVoiceSmall (FunASR)
+{: data-tags="pytorch"}
+
+    ---
+
+    Transcribe Mandarin, Cantonese, Japanese, Korean or English on CPU.
+    The [local captions demo](https://github.com/gradio-app/fastrtc/tree/main/demo/sensevoice)
+    accepts a microphone or a short recording. From `demo/sensevoice`, run
+
+    ```bash
+    python -m pip install -r requirements.txt
+    python app.py
+    ```
+
+    Use `SenseVoiceSTT().stt((sample_rate, samples))` from `app.py`
+    to get plain text in your own handler.
+
 -   :speaking_head:{ .lg .middle }:eyes:{ .lg .middle } __Your STT Model__
 {: data-tags="pytorch"}
 
