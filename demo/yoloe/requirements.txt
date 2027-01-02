@@ -1,0 +1,4 @@
+fastrtc
+ultralytics>=8.4.0
+twilio
+git+https://github.com/ultralytics/CLIP.git
